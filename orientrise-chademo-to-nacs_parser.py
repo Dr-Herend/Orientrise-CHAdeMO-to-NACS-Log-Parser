@@ -11,9 +11,11 @@ Parses raw binary log dumps and decodes:
 
 Usage:
 # Print human-readable diagnostic logs from a raw .bin file
-python3 orientrise-chademo-to-nacs_parser SECC_xxxx_LOGS.bin
+python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin
+# Hide CAN batch frames on stdout
+python3 orientrise-chademo-to-nacs_parser.py your_dump.bin --no-can
 # Export to JSON
-python3 orientrise-chademo-to-nacs_parser SECC_xxxx_LOGS.bin --json parsed_dump.json
+python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin --json parsed_dump.json
 
 This software is released under the MIT License.
 https://opensource.org/license/mit/
@@ -40,7 +42,7 @@ except Exception:
     _EXPY_PROCESSORS = None
 
 
-# Record type identifiers observed in the flash log format
+# Record type identifiers in the binary flash log format
 RECORD_TYPES = {
     0x04: "SLEEP_LOG",      # Plain ASCII string payload (no sub-timestamp)
     0x05: "V2G_PACKET_BUF", # Buffered V2GTP / CCS EXI packet (4B tick + V2GTP)
@@ -67,7 +69,6 @@ CHADEMO_CAN_NAMES = {
     0x708: "H708 EVSE Manufacturer/Err",
 }
 
-# CHAdeMO Control Protocol Number definitions (IEEE Std 2030.1.1-2021 / CHAdeMO)
 CHADEMO_PROTOCOL_VERSIONS = {
     0x00: "CHAdeMO 0.9",
     0x01: "CHAdeMO 0.9.1",
@@ -76,7 +77,6 @@ CHADEMO_PROTOCOL_VERSIONS = {
     0x04: "CHAdeMO 2.1 (Tentative)",
 }
 
-# EV Automaker / EVSE Manufacturer Identification Codes (IEEE Std 2030.1.1-2021 Table A.25)
 CHADEMO_MANUFACTURER_CODES = {
     0x01: "TEPCO",
     0x02: "Nissan",
@@ -110,14 +110,12 @@ CHADEMO_MANUFACTURER_CODES = {
     0xFF: "Adapter / Custom",
 }
 
-# CCS (ISO 15118-2 / DIN 70121) V2GTP Payload Types
 V2GTP_PAYLOAD_TYPES = {
     0x8001: "EXI_V2G_MSG",
     0x9000: "SDP_REQ",
     0x9001: "SDP_RES",
 }
 
-# CCS responseCodeType (DIN SPEC 70121 Table 68 / ISO 15118-2 Table 103)
 CCS_RESPONSE_CODES = {
     0: "OK",
     1: "OK_NewSessionEstablished",
@@ -145,7 +143,6 @@ CCS_RESPONSE_CODES = {
     23: "FAILED_WrongEnergyTransferType",
 }
 
-# CCS DC_EVErrorCodeType
 DC_EV_ERROR_CODES = {
     0: "NO_ERROR",
     1: "FAILED_RESSTemperatureInhibit",
@@ -161,7 +158,6 @@ DC_EV_ERROR_CODES = {
     11: "NoData",
 }
 
-# CCS isolationLevelType
 EVSE_ISOLATION_STATUS = {
     0: "Invalid",
     1: "Valid",
@@ -170,7 +166,6 @@ EVSE_ISOLATION_STATUS = {
     4: "No_IMD",
 }
 
-# CCS DC_EVSEStatusCodeType
 DC_EVSE_STATUS_CODES = {
     0: "EVSE_NotReady",
     1: "EVSE_Ready",
@@ -181,28 +176,24 @@ DC_EVSE_STATUS_CODES = {
     6: "EVSE_Malfunction",
 }
 
-# CCS EVSENotificationType
 EVSE_NOTIFICATION_TYPES = {
     0: "None",
     1: "StopCharging",
     2: "ReNegotiation",
 }
 
-# CCS EVSEProcessingType
 EVSE_PROCESSING = {
     0: "Finished",
     1: "Ongoing",
     2: "Ongoing_WaitingForCustomerInteraction",
 }
 
-# CCS chargeProgressType
 CHARGE_PROGRESS = {
     0: "Start",
     1: "Stop",
     2: "Renegotiate",
 }
 
-# CCS unitSymbolType
 UNIT_SYMBOLS = {
     0: "h",
     1: "m",
@@ -216,7 +207,6 @@ UNIT_SYMBOLS = {
     9: "Wh",
 }
 
-# Complete DIN SPEC 70121 BodyElement substitution group (OpenV2G dinEXIDatatypes.h, indices 0..24)
 DIN70121_BODY_ELEMENTS = {
     0: "BodyElement",
     1: "CableCheckReq",
@@ -245,46 +235,6 @@ DIN70121_BODY_ELEMENTS = {
     24: "WeldingDetectionRes",
 }
 
-# Complete ISO 15118-2 BodyElement substitution group (OpenV2G iso1EXIDatatypes.h, indices 0..34)
-ISO15118_2_BODY_ELEMENTS = {
-    0: "AuthorizationReq",
-    1: "AuthorizationRes",
-    2: "BodyElement",
-    3: "CableCheckReq",
-    4: "CableCheckRes",
-    5: "CertificateInstallationReq",
-    6: "CertificateInstallationRes",
-    7: "CertificateUpdateReq",
-    8: "CertificateUpdateRes",
-    9: "ChargeParameterDiscoveryReq",
-    10: "ChargeParameterDiscoveryRes",
-    11: "ChargingStatusReq",
-    12: "ChargingStatusRes",
-    13: "CurrentDemandReq",
-    14: "CurrentDemandRes",
-    15: "MeteringReceiptReq",
-    16: "MeteringReceiptRes",
-    17: "PaymentDetailsReq",
-    18: "PaymentDetailsRes",
-    19: "PaymentServiceSelectionReq",
-    20: "PaymentServiceSelectionRes",
-    21: "PowerDeliveryReq",
-    22: "PowerDeliveryRes",
-    23: "PreChargeReq",
-    24: "PreChargeRes",
-    25: "ServiceDetailReq",
-    26: "ServiceDetailRes",
-    27: "ServiceDiscoveryReq",
-    28: "ServiceDiscoveryRes",
-    29: "SessionSetupReq",
-    30: "SessionSetupRes",
-    31: "SessionStopReq",
-    32: "SessionStopRes",
-    33: "WeldingDetectionReq",
-    34: "WeldingDetectionRes",
-}
-
-# OpenV2G byte-12 opcode mapping (covers all DIN 70121 & ISO 15118-2 handshake/charging frames)
 CCS_OPCODES_BYTE12 = {
     0x00: "CableCheckReq",
     0x10: "ChargeParameterDiscoveryReq",
@@ -325,7 +275,6 @@ class _BitReader:
         return val
 
     def read_uint_var(self) -> int:
-        """Reads an EXI Unsigned Integer (7-bit little-endian base-128 chunks)."""
         val = 0
         shift = 0
         while True:
@@ -336,18 +285,11 @@ class _BitReader:
             shift += 7
 
     def read_sint_var(self) -> int:
-        """Reads an EXI Signed Integer (1-bit sign + uint_var magnitude)."""
         sign = self.read_bits(1)
         mag = self.read_uint_var()
         return -(mag + 1) if sign else mag
 
     def read_physical_value(self, expect_unit: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Decodes CCS PhysicalValueType per DIN SPEC 70121 / ISO 15118-2 XSD:
-          - Multiplier: xs:byte (-128..127), EXI n-bit unsigned with offset -128 (8 bits)
-          - Unit: unitSymbolType enum (4 bits)
-          - Value: xs:short (-32768..32767), EXI sint_var
-        """
         raw_mult = self.read_bits(8)
         multiplier = raw_mult - 128
         unit_code = self.read_bits(4)
@@ -362,14 +304,6 @@ class _BitReader:
         }
 
     def read_dc_ev_status(self) -> Dict[str, Any]:
-        """
-        Decodes CCS DC_EVStatusType per DIN SPEC 70121 / ISO 15118-2 XSD:
-          - EVReady: xs:boolean (1 bit)
-          - EVCabinConditioning: optional xs:boolean (1 bit presence + 1 bit value)
-          - EVRESSConditioning: optional xs:boolean (1 bit presence + 1 bit value)
-          - EVErrorCode: DC_EVErrorCodeType enum (4 bits)
-          - EVRESSSOC: percentValueType xs:byte (8 bits, 0..100%)
-        """
         ev_ready = bool(self.read_bits(1))
         cabin_cond = bool(self.read_bits(1)) if self.read_bits(1) else None
         ress_cond = bool(self.read_bits(1)) if self.read_bits(1) else None
@@ -387,13 +321,6 @@ class _BitReader:
         return out
 
     def read_dc_evse_status(self) -> Dict[str, Any]:
-        """
-        Decodes CCS DC_EVSEStatusType per DIN SPEC 70121 / ISO 15118-2 XSD:
-          - EVSEIsolationStatus: optional isolationLevelType enum (1 bit presence + 3 bits)
-          - EVSEStatusCode: DC_EVSEStatusCodeType enum (3 bits)
-          - NotificationMaxDelay: xs:unsignedShort (uint_var)
-          - EVSENotification: EVSENotificationType enum (2 bits)
-        """
         iso_status = self.read_bits(3) if self.read_bits(1) else None
         status_code = self.read_bits(3)
         notif_delay = self.read_uint_var()
@@ -499,7 +426,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "max_battery_voltage_V": struct.unpack_from("<H", payload, 4)[0],
             "charged_rate_const_pct": payload[6],
         }
-
     if base_id == 0x101:
         max_time_10s = payload[1]
         max_time_min = payload[2]
@@ -511,7 +437,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "estimated_charge_time_min": None if est_time_min == 0xFF else est_time_min,
             "total_battery_capacity_kWh": None if total_cap_01kwh == 0xFFFF else round(total_cap_01kwh * 0.1, 1),
         }
-
     if base_id == 0x102:
         proto = payload[0]
         target_v = struct.unpack_from("<H", payload, 1)[0]
@@ -541,7 +466,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             }),
             "state_of_charge_pct": soc,
         }
-
     if base_id == 0x108:
         welding_detect = payload[0]
         avail_v = struct.unpack_from("<H", payload, 1)[0]
@@ -553,7 +477,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "available_current_A": avail_i,
             "threshold_voltage_V": thresh_v,
         }
-
     if base_id == 0x109:
         proto = payload[0]
         present_v = struct.unpack_from("<H", payload, 1)[0]
@@ -581,7 +504,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
                 else (rem_time_min * 60 if rem_time_min != 0xFF else None)
             ),
         }
-
     if base_id == 0x110:
         ext_flags = payload[0]
         ext_target_i = struct.unpack_from("<H", payload, 1)[0]
@@ -596,7 +518,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "extended_target_current_A": ext_target_i,
             "extended_target_voltage_V": ext_target_v,
         }
-
     if base_id == 0x118:
         ext_flags = payload[0]
         ext_avail_i = struct.unpack_from("<H", payload, 1)[0]
@@ -615,7 +536,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "extended_present_current_A": ext_present_i,
             "extended_available_voltage_V": ext_avail_v,
         }
-
     if base_id == 0x200:
         return {
             "max_discharge_current_A": payload[0],
@@ -623,7 +543,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "min_battery_discharge_rate_pct": payload[6],
             "max_battery_discharge_rate_pct": payload[7],
         }
-
     if base_id == 0x201:
         seq_num = payload[0]
         approx_discharge_time_min = struct.unpack_from("<H", payload, 1)[0]
@@ -635,7 +554,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "available_discharge_capacity_kWh": round(avail_discharge_cap_01kwh * 0.1, 1),
             "remaining_battery_capacity_kWh": round(rem_bat_cap_01kwh * 0.1, 1),
         }
-
     if base_id == 0x208:
         return {
             "present_discharge_current_A": payload[0],
@@ -643,7 +561,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "available_input_current_A": payload[3],
             "lower_threshold_voltage_V": struct.unpack_from("<H", payload, 6)[0],
         }
-
     if base_id == 0x209:
         seq_num = payload[0]
         rem_discharge_time_min = struct.unpack_from("<H", payload, 1)[0]
@@ -651,7 +568,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "discharge_sequence_num": seq_num,
             "remaining_discharge_time_min": None if rem_discharge_time_min == 0xFFFF else rem_discharge_time_min,
         }
-
     if base_id in (0x700, 0x708):
         maker_code = payload[0]
         maker_name = CHADEMO_MANUFACTURER_CODES.get(maker_code, "Unknown")
@@ -662,15 +578,10 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
             "optional_info_1": f"0x{opt_info_1:04X}",
             "optional_info_2": f"0x{opt_info_2:08X}",
         }
-
     return None
 
 
 def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = "DIN") -> Dict[str, Any]:
-    """
-    Decodes CCS (DIN SPEC 70121 / ISO 15118-2) EXI body fields starting at byte 13
-    (immediately after the 8-bit BodyElement choice in byte 12).
-    """
     fields: Dict[str, Any] = {}
     br = _BitReader(body_bytes, bit_pos=0)
 
@@ -679,13 +590,11 @@ def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = 
             fields["DC_EVStatus"] = br.read_dc_ev_status()
             fields["EVTargetVoltage"] = br.read_physical_value(expect_unit="V")
             fields["EVTargetCurrent"] = br.read_physical_value(expect_unit="A")
-
         elif msg_name == "PreChargeRes":
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
             fields["DC_EVSEStatus"] = br.read_dc_evse_status()
             fields["EVSEPresentVoltage"] = br.read_physical_value(expect_unit="V")
-
         elif msg_name == "PowerDeliveryReq":
             if active_schema == "ISO2":
                 prog = br.read_bits(2)
@@ -693,12 +602,10 @@ def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = 
             else:
                 ready = bool(br.read_bits(1))
                 fields["ReadyToChargeState"] = "Start" if ready else "Stop"
-
         elif msg_name == "PowerDeliveryRes":
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
             fields["DC_EVSEStatus"] = br.read_dc_evse_status()
-
         elif msg_name == "CurrentDemandReq":
             fields["DC_EVStatus"] = br.read_dc_ev_status()
             fields["EVTargetCurrent"] = br.read_physical_value(expect_unit="A")
@@ -716,7 +623,6 @@ def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = 
             if br.read_bits(1):
                 fields["RemainingTimeToBulkSoC"] = br.read_physical_value(expect_unit="s")
             fields["EVTargetVoltage"] = br.read_physical_value(expect_unit="V")
-
         elif msg_name == "CurrentDemandRes":
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
@@ -726,32 +632,43 @@ def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = 
             fields["EVSECurrentLimitAchieved"] = bool(br.read_bits(1))
             fields["EVSEVoltageLimitAchieved"] = bool(br.read_bits(1))
             fields["EVSEPowerLimitAchieved"] = bool(br.read_bits(1))
-
         elif msg_name == "CableCheckReq":
             fields["DC_EVStatus"] = br.read_dc_ev_status()
-
         elif msg_name == "CableCheckRes":
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
             fields["DC_EVSEStatus"] = br.read_dc_evse_status()
             proc = br.read_bits(2)
             fields["EVSEProcessing"] = EVSE_PROCESSING.get(proc, f"Code_{proc}")
-
+        elif msg_name == "ChargeParameterDiscoveryReq":
+            if active_schema == "ISO2" and br.read_bits(1):
+                _max_entries = br.read_uint_var()
+            _transfer_mode = br.read_bits(3)
+            fields["DC_EVStatus"] = br.read_dc_ev_status()
+            fields["EVMaximumCurrentLimit"] = br.read_physical_value(expect_unit="A")
+            if br.read_bits(1):
+                fields["EVMaximumPowerLimit"] = br.read_physical_value(expect_unit="W")
+            fields["EVMaximumVoltageLimit"] = br.read_physical_value(expect_unit="V")
+            if br.read_bits(1):
+                fields["EVEnergyCapacity"] = br.read_physical_value(expect_unit="Wh")
+            if br.read_bits(1):
+                fields["EVEnergyRequest"] = br.read_physical_value(expect_unit="Wh")
+            if br.read_bits(1):
+                fields["FullSOC_pct"] = br.read_bits(8)
+            if br.read_bits(1):
+                fields["BulkSOC_pct"] = br.read_bits(8)
         elif msg_name == "ChargeParameterDiscoveryRes":
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
             proc = br.read_bits(2)
             fields["EVSEProcessing"] = EVSE_PROCESSING.get(proc, f"Code_{proc}")
-
         elif msg_name == "WeldingDetectionReq":
             fields["DC_EVStatus"] = br.read_dc_ev_status()
-
         elif msg_name == "WeldingDetectionRes":
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
             fields["DC_EVSEStatus"] = br.read_dc_evse_status()
             fields["EVSEPresentVoltage"] = br.read_physical_value(expect_unit="V")
-
         elif msg_name in (
             "ServiceDiscoveryRes",
             "PaymentServiceSelectionRes",
@@ -762,7 +679,6 @@ def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = 
         ):
             rc = br.read_bits(5)
             fields["ResponseCode"] = CCS_RESPONSE_CODES.get(rc, f"Code_{rc}")
-
     except EOFError:
         pass
 
@@ -770,7 +686,6 @@ def _decode_ccs_exi_body(msg_name: str, body_bytes: bytes, active_schema: str = 
 
 
 def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
-    """Formats decoded V2G/EXI data into a concise human-readable line."""
     if not decoded:
         return ""
     msg = decoded.get("message", "Unknown")
@@ -794,15 +709,16 @@ def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
     parts: List[str] = []
 
     if "ResponseCode" in f:
-        parts.append(f"Result={f['ResponseCode']}")
+        rc = f["ResponseCode"]
+        parts.append(f"Result={'[!] ' + rc if not rc.startswith('OK') else rc}")
+    if "EVSEID" in f:
+        parts.append(f"EVSEID={f['EVSEID']}")
     if "ReadyToChargeState" in f:
         parts.append(f"Action={f['ReadyToChargeState']}")
     if "ChargeProgress" in f:
         parts.append(f"Action={f['ChargeProgress']}")
     if "EVSEProcessing" in f:
         parts.append(f"Processing={f['EVSEProcessing']}")
-    if "EVSEID" in f:
-        parts.append(f"EVSEID={f['EVSEID']}")
 
     ev_st = f.get("DC_EVStatus")
     if ev_st:
@@ -811,7 +727,13 @@ def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
     evse_st = f.get("DC_EVSEStatus")
     if evse_st:
         iso = f"  Iso={evse_st['EVSEIsolationStatus']}" if evse_st.get("EVSEIsolationStatus") else ""
-        parts.append(f"EVSE={evse_st['EVSEStatusCode']}{iso}  Notif={evse_st['EVSENotification']}")
+        st_code = evse_st["EVSEStatusCode"]
+        if st_code in ("EVSE_Shutdown", "EVSE_EmergencyShutdown", "EVSE_Malfunction"):
+            st_code = f"[!] {st_code}"
+        notif = evse_st["EVSENotification"]
+        if notif == "StopCharging":
+            notif = f"[!] {notif}"
+        parts.append(f"EVSE={st_code}{iso}  Notif={notif}")
 
     if "EVTargetVoltage" in f:
         parts.append(f"TargetV={f['EVTargetVoltage']['value']}V")
@@ -827,6 +749,10 @@ def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
         parts.append(f"MaxI={f['EVMaximumCurrentLimit']['value']}A")
     if f.get("EVMaximumPowerLimit"):
         parts.append(f"MaxP={f['EVMaximumPowerLimit']['value']}W")
+    if f.get("EVEnergyCapacity"):
+        parts.append(f"Cap={f['EVEnergyCapacity']['value']}Wh")
+    if "FullSOC_pct" in f:
+        parts.append(f"FullSoC={f['FullSOC_pct']}%")
     if "ChargingComplete" in f and f["ChargingComplete"]:
         parts.append("ChargingComplete=True")
 
@@ -835,14 +761,9 @@ def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
 
 
 def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str = "DIN") -> Optional[Dict[str, Any]]:
-    """
-    Decodes CCS V2GTP EXI payloads for SupportedAppProtocol, DIN SPEC 70121, and ISO 15118-2.
-    Uses libcbv2g (via expy) when installed; otherwise uses built-in CCS XSD bitstream parsing.
-    """
     if not exi_bytes:
         return None
 
-    # Handle CCS SECC Discovery Protocol (SDP) UDP packets (non-EXI)
     if payload_type == 0x9000 and len(exi_bytes) >= 2:
         sec, tp = exi_bytes[0], exi_bytes[1]
         return {
@@ -865,7 +786,6 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
     if payload_type != 0x8001:
         return None
 
-    # 1. If expy (EVerest libcbv2g) is installed, decode full schema-exact structure
     if _EXPY_PROCESSORS is not None:
         order = ["APP", active_schema, "ISO2" if active_schema == "DIN" else "DIN"]
         for ns_key in order:
@@ -878,10 +798,8 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
             except Exception:
                 continue
 
-    # 2. Pure-Python CCS EXI header & V2G_Message bitstream parser
-    # SupportedAppProtocolReq: starts with 0x80 and bit 8 == 0 (root event 0 = supportedAppProtocolReq)
     if len(exi_bytes) >= 20 and exi_bytes[0] == 0x80 and (exi_bytes[1] & 0x80) == 0x00:
-        br = _BitReader(exi_bytes, bit_pos=9)  # skip 0x80 header (8b) + root event 0 (1b)
+        br = _BitReader(exi_bytes, bit_pos=9)
         protocols: List[Dict[str, Any]] = []
         try:
             while br.read_bits(1) == 0:
@@ -911,39 +829,14 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
                 "detected_namespaces": [p["ProtocolNamespace"] for p in protocols],
             }
 
-    # SupportedAppProtocolRes (3 to 5 bytes, starts with 0x80 and bit 7 == 1)
-    if 3 <= len(exi_bytes) <= 5 and exi_bytes[0] == 0x80 and (exi_bytes[1] & 0x80) == 0x80:
-        br = _BitReader(exi_bytes)
-        try:
-            _hdr = br.read_bits(8)
-            _root_evt = br.read_bits(1)
-            rc_code = br.read_bits(2)
-            has_schema_id = br.read_bits(1)
-            schema_id = br.read_bits(8) if has_schema_id else None
-            rc_names = {
-                0: "OK_SuccessfulNegotiation",
-                1: "OK_SuccessfulNegotiationWithMinorDeviation",
-                2: "Failed_NoNegotiation",
-            }
-            return {
-                "codec": "builtin_ccs_exi",
-                "message": "SupportedAppProtocolRes",
-                "response_code": rc_names.get(rc_code, f"Code_{rc_code}"),
-                "selected_schema_id": schema_id,
-            }
-        except EOFError:
-            pass
-
-    # SupportedAppProtocolRes (3 to 5 bytes, starts with 0x80 and 2-bit root event == 0b01 -> 0x40..0x7F)
     if 3 <= len(exi_bytes) <= 5 and exi_bytes[0] == 0x80 and (exi_bytes[1] & 0xC0) == 0x40:
         br = _BitReader(exi_bytes)
         try:
-            _hdr = br.read_bits(8)         # 0x80 EXI header
-            _root_evt = br.read_bits(2)    # 0b01 = supportedAppProtocolRes
-            rc_code = br.read_bits(2)      # 0=OK_SuccessfulNegotiation, 1=OK_MinorDeviation, 2=Failed
+            _hdr = br.read_bits(8)
+            _root_evt = br.read_bits(2)
+            rc_code = br.read_bits(2)
             has_schema_id = br.read_bits(1)
             schema_id = br.read_bits(8) if has_schema_id else None
-            # Some OpenV2G builds encode SchemaID after an event bit when has_schema_id == 0
             if schema_id is None and len(exi_bytes) >= 4 and exi_bytes[3] != 0x00:
                 schema_id = exi_bytes[3] >> 6 if (exi_bytes[3] & 0xC0) else exi_bytes[3]
             rc_names = {
@@ -963,14 +856,11 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
     if len(exi_bytes) < 3 or exi_bytes[0] != 0x80:
         return {"codec": "builtin_ccs_exi", "message": "Unparsed_EXI_Payload"}
 
-    # 2a. CCS V2G_Message with 8-byte SessionID (starts with 0x80 0x9A):
     if len(exi_bytes) >= 13 and exi_bytes[1] == 0x9A:
         session_id_hex = exi_bytes[2:10].hex().upper()
 
-        # Special framing for SessionSetupRes (bytes 10..11 == 0x00 0x11)
         if exi_bytes[10] == 0x00 and exi_bytes[11] == 0x11:
             rc = (exi_bytes[12] >> 3) & 0x1F
-            # EVSEID / assigned session token is packed starting at byte 14 (4-bit shifted)
             evse_id_bytes = bytes(
                 ((exi_bytes[i] & 0x0F) << 4) | (exi_bytes[i + 1] >> 4)
                 for i in range(14, len(exi_bytes) - 1)
@@ -987,7 +877,6 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
                 "fields": fields,
             }
 
-        # Standard V2G_Message body framing (bytes 10..11 == 0x4C 0x51, opcode at byte 12)
         op_byte = exi_bytes[12]
         msg_name = CCS_OPCODES_BYTE12.get(op_byte & 0xF0)
         if msg_name is None:
@@ -1005,7 +894,6 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
             result["fields"] = fields
         return result
 
-    # 2b. SessionSetupReq / variable-length SessionID fallback
     try:
         br = _BitReader(exi_bytes)
         _hdr = br.read_bits(8)
@@ -1074,16 +962,16 @@ def parse_v2g_record(payload: bytes, active_schema: str = "DIN") -> Optional[V2g
 
 
 def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
-    """Walks the binary flash buffer, skipping 0xFF sector padding and decoding records."""
+    """Walks the binary flash buffer, skipping 0xFF/0x00 padding and resyncing on valid 8-byte record headers."""
     pos = 0
     size = len(buf)
     records: List[LogRecord] = []
     active_schema = "DIN"
 
     while pos < size:
-        # Skip erased flash padding (0xFF)
-        if buf[pos] == 0xFF:
-            while pos < size and buf[pos] == 0xFF:
+        # Skip erased flash padding (0xFF) or zero-filled gaps (0x00)
+        if buf[pos] in (0xFF, 0x00):
+            while pos < size and buf[pos] in (0xFF, 0x00):
                 pos += 1
             continue
 
@@ -1097,16 +985,19 @@ def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
         #   uint8  checksum = (sum(header[0:7]) + 0x55) & 0xFF
         ts_s, plen, rtype, csum = struct.unpack_from("<IHBB", buf, pos)
         expected_csum = (sum(buf[pos : pos + 7]) + 0x55) & 0xFF
-        csum_ok = csum == expected_csum
+        csum_ok = (
+            csum == expected_csum
+            and rtype in RECORD_TYPES
+            and 0 < plen <= (size - pos - 8)
+        )
 
-        if not csum_ok or pos + 8 + plen > size:
-            raise ValueError(
-                f"Corrupt record or checksum mismatch at 0x{pos:04X}: "
-                f"got 0x{csum:02X}, expected 0x{expected_csum:02X}"
-            )
+        # If unaligned or non-framed data is encountered, advance byte-by-byte to resync
+        if not csum_ok:
+            pos += 1
+            continue
 
         payload = bytes(buf[pos + 8 : pos + 8 + plen])
-        rname = RECORD_TYPES.get(rtype, f"UNKNOWN_0x{rtype:02X}")
+        rname = RECORD_TYPES[rtype]
         rec = LogRecord(
             offset=pos,
             timestamp_s=ts_s,
@@ -1114,7 +1005,7 @@ def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
             record_name=rname,
             length=plen,
             checksum=csum,
-            checksum_valid=csum_ok,
+            checksum_valid=True,
         )
 
         if rtype == 0x04:
@@ -1122,7 +1013,9 @@ def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
         elif rtype == 0x09 and plen >= 4:
             rec.tick = struct.unpack_from("<I", payload, 0)[0]
             rec.message = payload[4:].rstrip(b"\x00").decode("ascii", errors="replace").strip()
-            if "15118" in rec.message:
+            if "15118:-20" in rec.message:
+                active_schema = "ISO20"
+            elif "15118" in rec.message:
                 active_schema = "ISO2"
             elif "70121" in rec.message or "DIN" in rec.message:
                 active_schema = "DIN"
@@ -1134,7 +1027,9 @@ def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
             rec.tick = v2g.tick if v2g else None
             if v2g and v2g.decoded_exi:
                 namespaces = v2g.decoded_exi.get("detected_namespaces", [])
-                if any("15118" in ns for ns in namespaces) and not any("70121" in ns for ns in namespaces):
+                if any("15118:-20" in ns for ns in namespaces):
+                    active_schema = "ISO20"
+                elif any("15118" in ns for ns in namespaces) and not any("70121" in ns for ns in namespaces):
                     active_schema = "ISO2"
         else:
             rec.raw_hex = payload.hex(" ")
