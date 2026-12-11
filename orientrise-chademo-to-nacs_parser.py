@@ -74,7 +74,6 @@ CHADEMO_PROTOCOL_VERSIONS = {
     0x01: "CHAdeMO 0.9.1",
     0x02: "CHAdeMO 1.0–1.2",
     0x03: "CHAdeMO 2.0–2.0.4",
-    0x04: "CHAdeMO 2.1 (Tentative)",
 }
 
 CHADEMO_MANUFACTURER_CODES = {
