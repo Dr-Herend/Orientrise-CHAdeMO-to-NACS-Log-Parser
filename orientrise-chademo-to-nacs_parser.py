@@ -935,6 +935,7 @@ def parse_can_batch(payload: bytes) -> List[CanFrame]:
                 summary=_format_can_summary(base_id, dec),
             )
         )
+    frames.sort(key=lambda f: (f.tick, f.can_id))
     return frames
 
 
@@ -1063,7 +1064,7 @@ def main() -> None:
         elif r.record_type == 0x06 and r.can_frames and not args.no_can:
             print(f"{r.timestamp_s:5d}s | CAN     | ({len(r.can_frames)} frames)")
             for f in r.can_frames:
-                detail = f": {f.summary}" if f.summary else f": [{f.data_hex}]"
+                detail = f"[{f.data_hex}] {f.summary}" if f.summary else f": [{f.data_hex}]"
                 print(f"       |   {f.name:<27}{detail}")
         elif r.record_type in (0x05, 0x0A, 0x0B) and r.v2g_packet:
             v = r.v2g_packet
