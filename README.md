@@ -32,17 +32,22 @@ cd Orientrise-CHAdeMO-to-NACS-Log-Parser
 Run the parser with Python:
 
 ```bash
-python3 orientrise-chademo-to-nacs_parser.py
+# Print human-readable diagnostic logs from a raw .bin file
+python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin
+# Hide CAN batch frames on stdout
+python3 orientrise-chademo-to-nacs_parser.py your_dump.bin --no-can
+# Export to JSON
+python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin --json parsed_dump.json
 ```
-
-**Note:** Check the script's input configuration and command-line handling before running it with your log. The exact accepted log format, arguments, and output behavior should be verified against the current source code. No specific command-line flags or output files are assumed here.
 
 ### Scope and limitations
 
 - Parsing results depend on the format and completeness of the input log.
 - Interpretation of protocol fields should be checked against relevant documentation and actual captures.
 - This is an independent analysis utility; it is not presented as an official Orientrise product.
+- The responsibility of the tool usage solely fall onto the user. 
 - Do not rely on parser output alone for charging-system safety decisions.
+- Be careful for sharing the output as it contains device identification etc.
 
 ### Contributing
 
@@ -84,17 +89,22 @@ cd Orientrise-CHAdeMO-to-NACS-Log-Parser
 Pythonでスクリプトを実行します。
 
 ```bash
-python3 orientrise-chademo-to-nacs_parser.py
+# ログファイルを解析して、結果を画面に表示する。
+python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin
+# CANフレームの出力を省略します。
+python3 orientrise-chademo-to-nacs_parser.py your_dump.bin --no-can
+# JSONに出力します。
+python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin --json parsed_dump.json
 ```
-
-**注意：** ログファイルの指定方法や入力設定、コマンドライン引数については、使用するバージョンのスクリプト本体を確認してください。対応ログ形式、引数、出力ファイル名などは、ここでは未確認のため断定していません。
 
 ### 対象範囲と制限事項
 
 - 解析結果は入力ログの形式と記録内容に依存します。
 - 通信フィールドの意味は、関連仕様書や実際の通信キャプチャと照合してください。
 - 本ツールは独立した解析用ユーティリティであり、Orientriseの公式ツールとして提供されるものではありません。
+- このツールの使用により生じたあらゆる損害等は利用者の責任により、制作者やメーカには一切の責任はありません。
 - 充電システムの安全性に関する判断を、本ツールの解析結果だけに基づいて行わないでください。
+- 機器識別情報等を含むため、解析結果のWeb上での共有には十分ご注意下さい。
 
 ### コントリビューション
 
