@@ -28,7 +28,7 @@ import json
 import struct
 from dataclasses import dataclass, asdict
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Union
 
 # Optional full schema-informed EXI codec (LF Energy EVerest libcbv2g via expy)
 try:
@@ -759,7 +759,7 @@ def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
     return f"{msg}{detail}"
 
 
-def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str = "DIN") -> Optional[Dict[str, Any]]:
+def _decode_exi_heuristic(payload_type: int, exi_bytes: bytes, active_schema: str = "DIN") -> Optional[Dict[str, Any]]:
     if not exi_bytes:
         return None
 
@@ -784,18 +784,6 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
 
     if payload_type != 0x8001:
         return None
-
-    if _EXPY_PROCESSORS is not None:
-        order = ["APP", active_schema, "ISO2" if active_schema == "DIN" else "DIN"]
-        for ns_key in order:
-            proc = _EXPY_PROCESSORS.get(ns_key)
-            if proc is None:
-                continue
-            try:
-                full_doc = proc.decode(exi_bytes)
-                return {"codec": f"libcbv2g ({ns_key})", "document": full_doc}
-            except Exception:
-                continue
 
     if len(exi_bytes) >= 20 and exi_bytes[0] == 0x80 and (exi_bytes[1] & 0x80) == 0x00:
         br = _BitReader(exi_bytes, bit_pos=9)
@@ -915,6 +903,63 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes, active_schema: str =
     return {"codec": "builtin_ccs_exi", "message": "Unparsed_EXI_Payload"}
 
 
+def _json_safe(value: Any) -> Any:
+    """Convert optional EXI codec objects to JSON-safe structures."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value).hex()
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if hasattr(value, "model_dump"):
+        return _json_safe(value.model_dump())
+    if hasattr(value, "__dict__"):
+        return _json_safe(vars(value))
+    return str(value)
+
+
+def decode_exi_payload(payload_type: int, exi_bytes: bytes,
+                       active_schema: str = "DIN") -> Optional[Dict[str, Any]]:
+    """Decode with a schema-aware codec, or report an explicitly unverified hint.
+
+    The old byte-12 opcode and bit-field shortcuts are not a schema-informed
+    EXI decoder. They can produce impossible physical values. In particular,
+    never publish their decoded 'fields' as measurements.
+    """
+    if not exi_bytes:
+        return None
+    # SDP has a fixed binary layout and is not EXI.
+    if payload_type in (0x9000, 0x9001):
+        return _decode_exi_heuristic(payload_type, exi_bytes, active_schema)
+    if payload_type != 0x8001:
+        return {"codec": "none", "verified": False,
+                "message": "Unsupported_V2GTP_Payload"}
+    if _EXPY_PROCESSORS is not None:
+        order = ["APP", active_schema, "ISO2" if active_schema == "DIN" else "DIN"]
+        for ns in dict.fromkeys(order):
+            proc = _EXPY_PROCESSORS.get(ns)
+            if proc is None:
+                continue
+            try:
+                doc = proc.decode(exi_bytes)
+                if doc is not None:
+                    return {"codec": "libcbv2g (" + ns + ")", "verified": True,
+                            "message": "SchemaDecodedEXI", "schema": ns,
+                            "document": _json_safe(doc)}
+            except Exception:
+                continue
+    # Preserve only a *candidate* label for forensic filtering. Do not expose
+    # the old speculative response codes, physical values or status fields.
+    hint = _decode_exi_heuristic(payload_type, exi_bytes, active_schema)
+    candidate = (hint or {}).get("message", "Unknown")
+    return {"codec": "heuristic_only", "verified": False,
+            "message": "Unverified_EXI", "candidate_message": candidate,
+            "warning": "Schema-informed EXI decoding unavailable or failed; "
+                       "candidate is not validated and numeric fields are suppressed"}
+
+
 def parse_can_batch(payload: bytes) -> List[CanFrame]:
     """Parses 16-byte CAN entries: <uint32 tick><uint32 can_id><8B data>."""
     frames: List[CanFrame] = []
@@ -947,7 +992,12 @@ def parse_v2g_record(payload: bytes, active_schema: str = "DIN") -> Optional[V2g
     ver, inv_ver, ptype, plen = struct.unpack_from(">BBHI", payload, 4)
     ptype_name = V2GTP_PAYLOAD_TYPES.get(ptype, f"UNKNOWN_0x{ptype:04X}")
     exi_bytes = bytes(payload[12:])
-    dec = decode_exi_payload(ptype, exi_bytes, active_schema=active_schema)
+    if ver != 1 or inv_ver != 0xFE or plen != len(exi_bytes):
+        dec = {"codec": "none", "verified": False,
+               "message": "Invalid_V2GTP", "header_payload_length": plen,
+               "actual_payload_length": len(exi_bytes)}
+    else:
+        dec = decode_exi_payload(ptype, exi_bytes, active_schema=active_schema)
     return V2gPacket(
         tick=tick,
         v2gtp_version=ver,
@@ -961,7 +1011,7 @@ def parse_v2g_record(payload: bytes, active_schema: str = "DIN") -> Optional[V2g
     )
 
 
-def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
+def parse_flash_dump(buf: Union[bytes, bytearray]) -> List[LogRecord]:
     """Walks the binary flash buffer, skipping 0xFF/0x00 padding and resyncing on valid 8-byte record headers."""
     pos = 0
     size = len(buf)
@@ -969,12 +1019,8 @@ def parse_flash_dump(buf: bytes | bytearray) -> List[LogRecord]:
     active_schema = "DIN"
 
     while pos < size:
-        # Skip erased flash padding (0xFF) or zero-filled gaps (0x00)
-        if buf[pos] in (0xFF, 0x00):
-            while pos < size and buf[pos] in (0xFF, 0x00):
-                pos += 1
-            continue
-
+        # Validate the complete header even when timestamp starts with 0x00/0xFF.
+        # Such leading bytes are not sufficient evidence of flash padding.
         if pos + 8 > size:
             break
 
