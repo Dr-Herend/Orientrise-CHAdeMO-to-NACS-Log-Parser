@@ -32,8 +32,7 @@ cd Orientrise-CHAdeMO-to-NACS-Log-Parser
 #### Optional: Install EXPy for schema-informed EXI decoding
 
 ```bash
-git clone --recursive https://github.com/IdahoLabResearch/EXPy.git
-pip install ./EXPy
+pip install git+https://github.com/IdahoLabResearch/EXPy@v1.0
 ```
 
 Verify that the SAP, DIN, and ISO 15118-2 processors load properly:
@@ -71,7 +70,7 @@ Bug reports, reproducible sample logs with sensitive data removed, and improveme
 
 ### License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Dr-Herend.
+Released under the [MIT License](LICENSE). Copyright (c) 2026-2027 Dr-Herend.
 
 ---
 
@@ -105,8 +104,7 @@ cd Orientrise-CHAdeMO-to-NACS-Log-Parser
 #### 任意：スキーマベースのEXIデコード用にEXPyをインストール
 
 ```bash
-git clone --recursive https://github.com/IdahoLabResearch/EXPy.git
-pip install ./EXPy
+pip install git+https://github.com/IdahoLabResearch/EXPy@v1.0
 ```
 
 SAP、DIN、ISO 15118-2 の各プロセッサが正常に読み込めることを確認します。
@@ -144,4 +142,4 @@ python3 orientrise-chademo-to-nacs_parser.py SECC_xxxx_LOGS.bin --json parsed_du
 
 ### ライセンス
 
-[MIT License](LICENSE) に基づき公開されています。Copyright (c) 2026 Dr-Herend.
+[MIT License](LICENSE) に基づき公開されています。Copyright (c) 2026-2027 Dr-Herend.
