@@ -2,7 +2,7 @@
 """
 Parser for Orientrise CHAdeMO Charger to NACS Vehicle EV Adapter Log Dumps.
 
-Copyright (c) 2026 Dr-Herend
+Copyright (c) 2026-2027 Dr-Herend
 
 Parses raw binary log dumps and decodes:
  - text logs
@@ -30,15 +30,17 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Union
 
-# Optional full schema-informed EXI codec (LF Energy EVerest libcbv2g via expy)
+# Optional full schema-informed EXI codec (LF Energy EVerest libcbv2g via EXPy)
 try:
     from expy import EXIProcessor, Namespace  # type: ignore
     _EXPY_PROCESSORS = {
         "DIN": EXIProcessor(Namespace.DIN),
         "ISO2": EXIProcessor(Namespace.ISO2),
-        "APP": EXIProcessor(Namespace.APP_PROTOCOL),
+        "SAP": EXIProcessor(Namespace.SAP),
     }
-except Exception:
+except Exception as exc:
+    import sys
+    print(f"[WARN] EXPy unavailable ({exc}); falling back to unverified EXI hints", file=sys.stderr)
     _EXPY_PROCESSORS = None
 
 
@@ -70,8 +72,8 @@ CHADEMO_CAN_NAMES = {
 }
 
 CHADEMO_PROTOCOL_VERSIONS = {
-    0x00: "CHAdeMO 0.9",
-    0x01: "CHAdeMO 0.9.1",
+    0x00: "Before CHAdeMO 0.9",
+    0x01: "CHAdeMO 0.9 / 0.9.1",
     0x02: "CHAdeMO 1.0–1.2",
     0x03: "CHAdeMO 2.0–2.0.4",
 }
@@ -384,6 +386,14 @@ def _format_protocol_version(proto: int) -> str:
     return f"0x{proto:02X} ({desc})"
 
 
+def _format_sdp_security(sec: int) -> str:
+    if sec == 0x00:
+        return "TLS"
+    if sec == 0x10:
+        return "No_TLS"
+    return f"Reserved/Unknown (0x{sec:02X})"
+
+
 def _format_can_summary(base_id: int, d: Optional[Dict[str, Any]]) -> str:
     if not d:
         return ""
@@ -404,9 +414,12 @@ def _format_can_summary(base_id: int, d: Optional[Dict[str, Any]]) -> str:
         rem = f"{d['remaining_time_s']}s" if d["remaining_time_s"] is not None else "N/A"
         return f"Present={d['present_voltage_V']}V {d['present_current_A']}A  RemTime={rem}  Status=[{st}]"
     if base_id == 0x110:
-        return f"ExtTarget={d['extended_target_voltage_V']}V {d['extended_target_current_A']}A"
+        fl = ",".join(d["active_extended_flags"]) or "none"
+        return f"ExtTarget={d['extended_target_current_A']}A  Flags=[{fl}]"
     if base_id == 0x118:
-        return f"ExtAvail={d['extended_available_voltage_V']}V {d['extended_available_current_A']}A  ExtPresentI={d['extended_present_current_A']}A"
+        hc = ",".join(d["active_high_current_flags"]) or "none"
+        dc = ",".join(d["active_dynamic_control_flags"]) or "none"
+        return f"ExtAvail={d['extended_available_current_A']}A  ExtPresentI={d['extended_present_current_A']}A  HC=[{hc}]  Dyn=[{dc}]"
     if base_id in (0x700, 0x708):
         return f"Maker={d['manufacturer']}  Opt1={d['optional_info_1']}  Opt2={d['optional_info_2']}"
     return "  ".join(f"{k}={v}" for k, v in d.items())
@@ -460,8 +473,9 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
                 0: "vehicle_charging_enabled",
                 1: "vehicle_shift_not_park",
                 2: "charging_system_error",
-                3: "vehicle_status_normal",
+                3: "vehicle_contactor_open",
                 4: "normal_stop_request",
+                7: "vehicle_discharge_compatible",
             }),
             "state_of_charge_pct": soc,
         }
@@ -506,7 +520,6 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
     if base_id == 0x110:
         ext_flags = payload[0]
         ext_target_i = struct.unpack_from("<H", payload, 1)[0]
-        ext_target_v = struct.unpack_from("<H", payload, 3)[0]
         return {
             "extended_flags": f"0x{ext_flags:02X}",
             "active_extended_flags": _active_flags(ext_flags, {
@@ -515,25 +528,32 @@ def decode_chademo_can(can_id: int, payload: bytes) -> Optional[Dict[str, Any]]:
                 2: "high_voltage_control_supported",
             }),
             "extended_target_current_A": ext_target_i,
-            "extended_target_voltage_V": ext_target_v,
         }
     if base_id == 0x118:
         ext_flags = payload[0]
         ext_avail_i = struct.unpack_from("<H", payload, 1)[0]
         ext_present_i = struct.unpack_from("<H", payload, 3)[0]
-        ext_avail_v = struct.unpack_from("<H", payload, 5)[0]
+        hc_flags = payload[5]
+        dyn_flags = payload[6]
         return {
             "extended_flags": f"0x{ext_flags:02X}",
             "active_extended_flags": _active_flags(ext_flags, {
                 0: "dynamic_control_supported",
                 1: "high_current_control_supported",
                 2: "high_voltage_control_supported",
-                6: "evse_cooling_function_active",
-                7: "evse_current_limiting_active",
             }),
             "extended_available_current_A": ext_avail_i,
             "extended_present_current_A": ext_present_i,
-            "extended_available_voltage_V": ext_avail_v,
+            "high_current_flags": f"0x{hc_flags:02X}",
+            "active_high_current_flags": _active_flags(hc_flags, {
+                0: "evse_cooling_function_active",
+                1: "evse_current_limiting_active",
+                2: "cable_current_limiting_active",
+            }),
+            "dynamic_control_flags": f"0x{dyn_flags:02X}",
+            "active_dynamic_control_flags": _active_flags(dyn_flags, {
+                0: "reset_max_charging_time_enabled",
+            }),
         }
     if base_id == 0x200:
         return {
@@ -688,6 +708,16 @@ def _format_v2g_summary(decoded: Optional[Dict[str, Any]]) -> str:
     if not decoded:
         return ""
     msg = decoded.get("message", "Unknown")
+    if msg == "SchemaDecodedEXI":
+        doc = decoded.get("document") or {}
+        if "V2G_Message" in doc and isinstance(doc["V2G_Message"], dict):
+            body = doc["V2G_Message"].get("Body", {})
+            msg_type = next(iter(body.keys()), "V2G_Message") if isinstance(body, dict) else "V2G_Message"
+        elif "Body" in doc and isinstance(doc["Body"], dict):
+            msg_type = next(iter(doc["Body"].keys()), "SchemaDecodedEXI")
+        else:
+            msg_type = next(iter(doc.keys()), "SchemaDecodedEXI")
+        return f"{msg_type} [{decoded.get('schema', '')}]"
     if msg in ("SDP_Request", "SDP_Response"):
         parts = [f"{k}={v}" for k, v in decoded.items() if k != "message"]
         return f"{msg} ({', '.join(parts)})"
@@ -767,7 +797,7 @@ def _decode_exi_heuristic(payload_type: int, exi_bytes: bytes, active_schema: st
         sec, tp = exi_bytes[0], exi_bytes[1]
         return {
             "message": "SDP_Request",
-            "security": "TLS" if sec == 0x00 else f"No_TLS (0x{sec:02X})",
+            "security": _format_sdp_security(sec),
             "transport": "TCP" if tp == 0x00 else f"0x{tp:02X}",
         }
     if payload_type == 0x9001 and len(exi_bytes) >= 20:
@@ -778,7 +808,7 @@ def _decode_exi_heuristic(payload_type: int, exi_bytes: bytes, active_schema: st
             "message": "SDP_Response",
             "secc_ipv6": ip_str,
             "secc_port": port,
-            "security": "TLS" if sec == 0x00 else f"No_TLS (0x{sec:02X})",
+            "security": _format_sdp_security(sec),
             "transport": "TCP" if tp == 0x00 else f"0x{tp:02X}",
         }
 
@@ -937,7 +967,7 @@ def decode_exi_payload(payload_type: int, exi_bytes: bytes,
         return {"codec": "none", "verified": False,
                 "message": "Unsupported_V2GTP_Payload"}
     if _EXPY_PROCESSORS is not None:
-        order = ["APP", active_schema, "ISO2" if active_schema == "DIN" else "DIN"]
+        order = ["SAP", active_schema, "DIN", "ISO2"]
         for ns in dict.fromkeys(order):
             proc = _EXPY_PROCESSORS.get(ns)
             if proc is None:
